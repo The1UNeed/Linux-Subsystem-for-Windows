@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installed root-owned, invoked only via polkit after the setup dialog explains the change.
+set -eu
+[ "$#" -eq 0 ] && [ "$(/usr/bin/id -u)" = 0 ] || exit 1
+case "${PKEXEC_UID:-}" in
+    ""|0|*[!0-9]*) exit 1 ;;
+esac
+account=$(/usr/bin/id -nu "$PKEXEC_UID")
+/usr/bin/systemctl enable --now docker.service
+/usr/bin/usermod --append --groups docker -- "$account"
