@@ -561,6 +561,7 @@ class Window(QMainWindow):
                         usage = "Resource monitor unavailable"
             return state, usage
 
+        self.poll_stale = False
         self.poller = Job(self, inspect)
         self.poller.finished.connect(self.polled)
         self.poller.start()
@@ -569,6 +570,9 @@ class Window(QMainWindow):
         job, self.poller = self.poller, None
         job.deleteLater()
         if self.job:
+            return
+        if self.poll_stale:
+            self.poll()
             return
         if job.error:
             self.update_state("error", job.error)
@@ -673,6 +677,8 @@ class Window(QMainWindow):
             self.start()
 
     def start(self):
+        # A status read from before startup must not cancel a queued launch.
+        self.poll_stale = True
         self.auto_scan = True
         self.work(
             "Starting Windows and downloading the VM image if needed…", self.vm.start, lambda _: self.poll()

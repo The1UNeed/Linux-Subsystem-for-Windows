@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -120,6 +121,28 @@ def test_declining_exe_does_not_start_vm(app, window, monkeypatch, tmp_path):
     wait_for(app, lambda: not window.job)
     window.vm.start.assert_not_called()
     window.vm.session().install.assert_not_called()
+
+
+def test_preboot_status_cannot_cancel_a_launch(app, window):
+    w = window
+    w.vm.save(w.vm.settings)
+    (w.vm.root / "installed").touch()
+    w.manager()
+    w.timer.stop()
+    release = threading.Event()
+
+    def preboot_status():
+        w.vm.status.side_effect = None
+        release.wait(5)
+        return "exited"
+
+    w.vm.status.side_effect = preboot_status
+    w.poll()
+    w.open_desktop()
+    wait_for(app, lambda: not w.job)
+    release.set()
+    wait_for(app, lambda: not w.poller and not w.job)
+    w.vm.session().desktop.assert_called_once_with(False)
 
 
 def test_rejected_configuration_can_be_corrected(app, window):

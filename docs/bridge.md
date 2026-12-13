@@ -12,7 +12,7 @@ Windows setup copies [lsw.ps1](../lsw/oem/lsw.ps1) into `C:\OEM`. FreeRDP receiv
 | `launch(app_id)` | Resolve the 16-character ID against the current app list and ask Windows to open that item | The shell accepted the request |
 | `install(path, digest)` | Copy the staged EXE to the Windows account's local LSW folder, verify its SHA-256 and start it | The process started. The installer can still ask questions, fail or be cancelled. |
 
-The Linux folder chosen in settings appears as `\\tsclient\Linux`. The private exchange directory appears separately as `\\tsclient\LSW`. The helper writes JSON to a temporary file and renames it to the request ID with a `.json` extension. The host accepts a regular file of up to 1 MiB and checks the reply shape and app IDs. A successful response has boolean `ok` set to true. Failures supply a bounded message. An unanswered request times out after two minutes plus a copy allowance for installers.
+The Linux folder chosen in settings appears as `\\tsclient\Linux`. Only RemoteApp connections also share the private exchange directory as `\\tsclient\LSW`. The helper writes JSON to a temporary file and renames it to the request ID with a `.json` extension. The host accepts a regular file of up to 1 MiB and checks the reply shape and app IDs. A successful response has boolean `ok` set to true. Failures supply a bounded message. An unanswered request times out after two minutes plus a copy allowance for installers.
 
 ## Trust and recovery
 

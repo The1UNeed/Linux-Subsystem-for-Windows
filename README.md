@@ -15,7 +15,7 @@ Use a current stock Plasma session with Dolphin and XWayland, hardware virtualiz
 Install the local package with your package manager or run this from the directory containing the archive.
 
 ```sh
-sudo pacman -U ./lsw-0.01alpha1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./lsw-0.01alpha1-2-x86_64.pkg.tar.zst
 ```
 
 To build and install from a checkout instead, install `base-devel` and run `makepkg -si` as a regular user at the project root. The local PKGBUILD uses files from this checkout. No Windows image or license is bundled.
@@ -25,6 +25,27 @@ To build and install from a checkout instead, install `base-devel` and run `make
 3. Choose resources, a shared folder and whether LSW should open EXEs by default. Review the Windows terms, then click **Install Windows**. The first startup downloads the VM runtime and Windows. The machine can restart several times.
 4. Follow progress in **View log** or **Setup console**. The protected console uses the Windows account `LSW`. Show the generated password in the console dialog. Once Windows accepts RDP, LSW requests the app list. If it is still starting, wait for the Windows desktop in the console and click **Finish setup**.
 5. Choose **Open desktop** or **Full screen**. In **Applications**, double-click a Windows app or add it to Plasma's menu. Opening a shortcut starts the guest if needed. Switching between the desktop and an app may reconnect the same Windows session. Save work before changing views.
+
+## If the VM runtime download times out
+
+LSW checks the local image store first. If the runtime is missing, it tries Docker Hub and then the [publisher’s GitHub registry](https://github.com/dockur/windows/blob/v6.05/.github/workflows/build.yml) with the same pinned digest. After upgrading LSW, reopen the manager and click **Start**. Keep your existing profile and disk.
+
+If both registries are unavailable, transfer the trusted x86-64 runtime archive to the CachyOS machine. Check its SHA-256 against the supplied checksum before importing it. Run the following as the same desktop user who runs LSW with Docker, then click **Start**.
+
+```sh
+docker image load -i lsw-runtime-6.05-amd64.tar
+```
+
+To prepare the archive yourself on another machine with registry access and Docker 28 or newer, run these commands there.
+
+```sh
+image=ghcr.io/dockur/windows@sha256:0cff9eb0e7aee9953e55bc682852ca4fdca233145a58ae1ec94f0b0c01a2ed30
+docker pull --platform linux/amd64 "$image"
+docker image save --platform linux/amd64 -o lsw-runtime-6.05-amd64.tar "$image"
+sha256sum lsw-runtime-6.05-amd64.tar
+```
+
+The archive contains the VM runtime only. Windows setup still needs access to the Windows download servers.
 
 ## Install a Windows application
 

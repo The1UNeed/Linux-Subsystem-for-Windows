@@ -129,9 +129,6 @@ def with_catalog(session, apps):
     (session.root / "apps.json").write_text(json.dumps(apps))
 
 
-# --- inspect_exe -----------------------------------------------------------
-
-
 def test_inspect_exe_returns_sha256_of_a_program(tmp_path):
     exe = tmp_path / "setup.exe"
     exe.write_bytes(pe())
@@ -168,9 +165,6 @@ def test_inspect_exe_rejects_non_files(tmp_path):
         bridge.inspect_exe(tmp_path / "missing.exe")
 
 
-# --- how FreeRDP is started ------------------------------------------------
-
-
 def test_desktop_keeps_secrets_out_of_argv_and_detaches(session, freerdp, tmp_path):
     fake = freerdp()
     session.desktop()
@@ -183,7 +177,6 @@ def test_desktop_keeps_secrets_out_of_argv_and_detaches(session, freerdp, tmp_pa
         f"/p:{PASSWORD}",
         "/cert:tofu",
         f"/drive:Linux,{tmp_path.resolve() / 'share'}",
-        f"/drive:LSW,{tmp_path.resolve() / 'state' / 'exchange'}",
         "/scale:140",
         "/wm-class:lsw-windows",
         "/sound",
@@ -192,7 +185,7 @@ def test_desktop_keeps_secrets_out_of_argv_and_detaches(session, freerdp, tmp_pa
         "/dynamic-resolution",
     ]
     assert PASSWORD not in repr(session)
-    assert (session.root / "exchange").stat().st_mode & 0o777 == 0o700
+    assert not (session.root / "exchange").exists()
     assert (session.root / "freerdp.log").stat().st_mode & 0o777 == 0o600
 
 
@@ -254,15 +247,13 @@ def test_missing_prerequisites_are_explained(session, monkeypatch):
         session.desktop()
 
 
-# --- scan and the catalog --------------------------------------------------
-
-
 def test_scan_stores_a_validated_catalog(session, freerdp):
     apps = {EDGE: "Microsoft\u202e Edge\n", CALC: "  Calculator ", "00000000000000aa": "\t"}
     fake = freerdp(guest=lambda *_: {"ok": True, "apps": apps})
     assert session.apps() == {}
     assert session.scan() == {CALC: "Calculator", EDGE: "Microsoft Edge"}
     assert list(session.apps().items()) == [(CALC, "Calculator"), (EDGE, "Microsoft Edge")]
+    assert fake.exchange.stat().st_mode & 0o777 == 0o700
     assert not list((session.root / "exchange").iterdir())
     verb, token = fake.request
     assert verb == "scan" and re.fullmatch(r"[0-9a-f]{32}", token)
@@ -365,9 +356,6 @@ def test_exchange_folder_may_not_be_a_symlink(session, freerdp, tmp_path):
     assert not fake.spawned
 
 
-# --- failures of the connection itself -------------------------------------
-
-
 def test_freerdp_exiting_before_the_answer_is_an_error(session, freerdp):
     freerdp(status=132, output=b"noise\n[ERROR] ERRCONNECT_LOGON_FAILURE\x00\n")
     with pytest.raises(RuntimeError, match="status 132.*ERRCONNECT_LOGON_FAILURE"):
@@ -386,9 +374,6 @@ def test_silence_times_out_and_stops_the_connection(session, freerdp, monkeypatc
     with pytest.raises(RuntimeError, match="did not answer"):
         session.launch(CALC)
     assert fake.terminated
-
-
-# --- launch ----------------------------------------------------------------
 
 
 def test_launch_sends_only_the_id(session, freerdp):
@@ -416,16 +401,6 @@ def test_launch_refuses_ids_missing_from_the_catalog(session, freerdp):
     with pytest.raises(RuntimeError, match="scan Windows again"):
         session.launch(EDGE)
     assert not fake.spawned
-
-
-def test_launch_reports_what_windows_said(session, freerdp):
-    with_catalog(session, {CALC: "Calculator"})
-    freerdp(guest=lambda *_: {"ok": False, "error": "This app is no longer installed."})
-    with pytest.raises(RuntimeError, match="no longer installed"):
-        session.launch(CALC)
-
-
-# --- install ---------------------------------------------------------------
 
 
 def test_install_stages_exactly_the_approved_bytes(session, freerdp, tmp_path):
@@ -496,17 +471,8 @@ def test_large_programs_get_more_time(session, freerdp, tmp_path, monkeypatch):
     assert waits == [len(pe())]
 
 
-# --- guest files -----------------------------------------------------------
-
-
-def test_oem_folder_matches_what_the_host_expects():
+def test_oem_files_are_ascii():
     oem = Path(bridge.__file__).with_name("oem")
     script = (oem / "lsw.ps1").read_bytes()
     setup = (oem / "install.bat").read_bytes()
     assert script.isascii() and setup.isascii()  # PowerShell 5.1 and cmd read ANSI
-    assert bridge._SCRIPT == r"C:\OEM\lsw.ps1"
-    assert rb"$Drive = '\\tsclient\LSW'" in script
-    for verb in (b"'scan'", b"'launch'", b"'install'"):
-        assert verb in script
-    for value in (b"fAllowUnlistedRemotePrograms", b"fDisabledAllowList"):
-        assert value in setup

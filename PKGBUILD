@@ -1,10 +1,10 @@
 pkgname=lsw
 pkgver=0.01alpha1
-pkgrel=1
+pkgrel=2
 pkgdesc="Run Windows applications and a Windows desktop on CachyOS with KDE Plasma"
 arch=('x86_64')
 url="https://github.com/The1UNeed/Linux-Subsystem-for-Windows"
-depends=('python>=3.12' 'pyside6' 'qt6-svg' 'docker' 'polkit' 'freerdp>=2:3.0' 'xdg-utils' 'xorg-xwayland')
+depends=('python>=3.12' 'pyside6' 'qt6-svg' 'docker' 'polkit' 'freerdp>=2:3.29.0' 'xdg-utils' 'xorg-xwayland')
 optdepends=('podman: alternative container runtime')
 checkdepends=('desktop-file-utils')
 

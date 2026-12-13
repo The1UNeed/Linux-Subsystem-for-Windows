@@ -158,7 +158,8 @@ class Session:
             if fullscreen
             else ["/dynamic-resolution"]
         )
-        child = self._spawn(self._exchange(), "/t:Windows", *window)
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        child = self._spawn("/t:Windows", *window)
         try:
             status = child.wait(_GRACE)
         except subprocess.TimeoutExpired:
@@ -226,7 +227,7 @@ class Session:
                     os.unlink(entry.path)
         return exchange
 
-    def _arguments(self, exchange: Path) -> list[str]:
+    def _arguments(self) -> list[str]:
         if not 0 < self.port < 65536:
             raise ValueError(f"invalid RDP port {self.port}")
         if self.scale not in (100, 140, 180):
@@ -239,7 +240,6 @@ class Session:
             f"/p:{self.password}",
             "/cert:tofu",
             _drive("Linux", self.share.resolve()),
-            _drive("LSW", exchange),
             f"/scale:{self.scale}",
             f"/wm-class:{_WM_CLASS}",
             "/sound",
@@ -252,7 +252,7 @@ class Session:
         }
         return arguments + [flag for flag, enabled in optional.items() if enabled]
 
-    def _spawn(self, exchange: Path, *extra: str) -> subprocess.Popen:
+    def _spawn(self, *extra: str) -> subprocess.Popen:
         """Start FreeRDP in its own session so it outlives the manager.
 
         Arguments, including the password, go through stdin: they never show
@@ -260,7 +260,7 @@ class Session:
         """
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("xfreerdp3 needs XWayland, but DISPLAY is not set")
-        arguments = [*self._arguments(exchange), *extra]
+        arguments = [*self._arguments(), *extra]
         log = os.open(self.root / "freerdp.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_TRUNC, 0o600)
         try:
             child = subprocess.Popen(
@@ -286,7 +286,7 @@ class Session:
             "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden "
             f"-File {_SCRIPT} {verb} {token} {argument}"
         ).rstrip()
-        child = self._spawn(exchange, f"/app:program:{_POWERSHELL},cmd:{command}")
+        child = self._spawn(_drive("LSW", exchange), f"/app:program:{_POWERSHELL},cmd:{command}")
         answer = exchange / f"{token}.json"
         timeout = _TIMEOUT + extra
         deadline = time.monotonic() + timeout

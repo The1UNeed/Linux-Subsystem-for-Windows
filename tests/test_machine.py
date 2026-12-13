@@ -81,7 +81,7 @@ def test_foreign_container_is_never_changed(vm):
 
 
 def test_starts_without_removing_foreign_or_running_machines(vm):
-    vm.run = Mock(side_effect=[RuntimeError("Error: No such container: lsw-1000"), "id"])
+    vm.run = Mock(side_effect=[RuntimeError("Error: No such container: lsw-1000"), "", "pulled", "id"])
     vm.start()
     launched = vm.run.call_args
     assert launched.args[:2] == ("run", "-d")
@@ -92,6 +92,29 @@ def test_starts_without_removing_foreign_or_running_machines(vm):
     assert vm.run.call_count == 1
     vm.stop()
     vm.run.assert_called_with("stop", "-t", "135", vm.name, timeout=155)
+
+
+def test_registry_timeout_uses_same_digest_from_github(vm):
+    vm.run = Mock(side_effect=[RuntimeError("No such container"), "", RuntimeError("i/o timeout"), "", "id"])
+    vm.start()
+    mirror = machine.IMAGE.replace("docker.io/dockurr", "ghcr.io/dockur")
+    assert [c.args for c in vm.run.call_args_list[2:4]] == [("pull", machine.IMAGE), ("pull", mirror)]
+    assert vm.run.call_args.args[-1] == mirror
+
+
+def test_unreachable_registries_leave_stopped_guest_alone(vm):
+    vm.run = Mock(side_effect=[f"exited {vm.root.resolve()}", "", TimeoutError(), RuntimeError("offline")])
+    with pytest.raises(RuntimeError, match="Docker Hub.*GitHub"):
+        vm.start()
+    assert [c.args[0] for c in vm.run.call_args_list] == ["container", "images", "pull", "pull"]
+
+
+def test_loaded_amd64_archive_starts_without_registry_access(vm):
+    digest = "32cc92715a6c5dc1f63142d3be11059279d64d0faa7519618a07290b3076f9f2"
+    vm.run = Mock(side_effect=[RuntimeError("No such container"), f"sha256:{digest}", "id"])
+    vm.start()
+    assert vm.run.call_args.args[-1] == digest
+    assert "--pull=never" in vm.run.call_args.args
 
 
 def test_device_recheck_blocks_a_damaged_install(vm):
@@ -129,6 +152,17 @@ def test_no_launch_if_kvm_missing(vm, monkeypatch):
     with pytest.raises(RuntimeError, match="KVM unavailable"):
         vm.start()
     assert vm.run.call_count == 1
+
+
+def test_resume_before_app_discovery_does_not_need_another_64_gib(tmp_path, monkeypatch):
+    monkeypatch.setattr(machine, "command", Mock())
+    monkeypatch.setattr(machine.shutil, "disk_usage", lambda _: Mock(free=44 * machine.GIB))
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    (storage / "data.img").touch()
+    assert machine.check_host("docker", tmp_path)["Storage"]
+    (storage / "windows.boot").touch()
+    assert not machine.check_host("docker", tmp_path).get("Storage")
 
 
 def test_podman(vm):

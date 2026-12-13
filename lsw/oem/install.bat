@@ -2,12 +2,6 @@
 rem LSW guest setup. The stock dockur first-logon script copies this folder to
 rem C:\OEM and starts this file once, as the LSW administrator.
 
-rem The bridge runs C:\OEM\lsw.ps1 as an unlisted RemoteApp. The stock
-rem win11x64.cmd sets the same two values; they are repeated here so the
-rem bridge does not depend on that script.
-reg.exe add "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" /v "fAllowUnlistedRemotePrograms" /t REG_DWORD /d 1 /f
-reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList" /v "fDisabledAllowList" /t REG_DWORD /d 1 /f
-
 rem Prefer a hardware renderer for RDP once the user installs an NVIDIA driver.
 reg.exe add "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" /v "bEnumerateHWBeforeSW" /t REG_DWORD /d 1 /f
 

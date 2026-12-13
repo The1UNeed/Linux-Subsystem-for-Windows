@@ -17,7 +17,14 @@ from pathlib import Path
 from . import hardware
 
 # dockurr/windows 6.05, including the pinned unattended setup and QEMU scripts.
-IMAGE = "docker.io/dockurr/windows@sha256:0cff9eb0e7aee9953e55bc682852ca4fdca233145a58ae1ec94f0b0c01a2ed30"
+INDEX = "0cff9eb0e7aee9953e55bc682852ca4fdca233145a58ae1ec94f0b0c01a2ed30"
+IMAGE = f"docker.io/dockurr/windows@sha256:{INDEX}"
+# The same release as a loaded linux/amd64 archive, classic image store, or OCI index.
+LOCAL_IDS = (
+    "32cc92715a6c5dc1f63142d3be11059279d64d0faa7519618a07290b3076f9f2",
+    "35f527c021ffde4ed5b7706bf8927b565ab13b99579a9acbd5ea0c6464ed53b9",
+    INDEX,
+)
 OEM = Path(__file__).resolve().with_name("oem")
 LABEL = "io.lsw.owner"
 GIB = 1024**3
@@ -55,6 +62,10 @@ def engine(runtime):
     raise ValueError("Select Docker or Podman.")
 
 
+def has_guest_disk(root):
+    return all((root / "storage" / file).is_file() for file in ("data.img", "windows.boot"))
+
+
 def check_host(runtime, root):
     """Return actionable host requirements. Hardware passthrough is optional."""
     checks = {}
@@ -83,7 +94,7 @@ def check_host(runtime, root):
             if runtime == "docker"
             else "Install and configure rootless Podman with crun."
         )
-    if not (root / "installed").exists():
+    if not (root / "installed").exists() and not has_guest_disk(root):
         parent = next(p for p in (root, *root.parents) if p.exists())
         free = shutil.disk_usage(parent).free // GIB
         checks["Storage"] = "" if free >= 64 else f"Free at least 64 GiB for Windows. {free} GiB available."
@@ -231,6 +242,25 @@ class Machine:
             raise RuntimeError(f"Container {self.name} belongs to another installation.")
         return state
 
+    def runtime_image(self):
+        local = self.run("images", "--quiet", "--no-trunc", "--all").splitlines()
+        ids = {item.removeprefix("sha256:") for item in local}
+        for digest in LOCAL_IDS:
+            if digest in ids:
+                return digest
+        errors = []
+        for image in (IMAGE, f"ghcr.io/dockur/windows@sha256:{INDEX}"):
+            try:
+                self.run("pull", image, timeout=900)
+                return image
+            except (RuntimeError, TimeoutError) as exc:
+                errors.append(f"{image.split('/')[0]} — {str(exc)[-200:]}")
+        raise RuntimeError(
+            "Couldn’t download the VM runtime from Docker Hub or GitHub Container Registry. "
+            "Check the container engine’s network or proxy settings, then choose Start. "
+            "You can also load the runtime archive described in the README.\n\n" + "\n".join(errors)
+        )
+
     def arguments(self):
         s = self.settings
         s.validate(self.root)
@@ -238,6 +268,7 @@ class Machine:
         args = [
             "run",
             "-d",
+            "--pull=never",
             "--name",
             self.name,
             "--label",
@@ -282,7 +313,7 @@ class Machine:
             env["ARGUMENTS"] = " ".join(extra)
         for key, value in env.items():
             args.extend(["-e", f"{key}={value}"])
-        return [*args, IMAGE]
+        return args
 
     def start(self):
         with self.exclusive():
@@ -294,18 +325,17 @@ class Machine:
             issues = [v for v in check_host(self.settings.runtime, self.root).values() if v]
             if issues:
                 raise RuntimeError("\n".join(issues))
-            args = self.arguments()
             storage = self.root / "storage"
-            if self.installed and not all(
-                (storage / file).is_file() for file in ("data.img", "windows.boot")
-            ):
+            if self.installed and not has_guest_disk(self.root):
                 raise RuntimeError(
                     "The installed Windows disk or boot marker is missing. Restore storage before starting."
                 )
+            image = self.runtime_image()
+            args = self.arguments()
             storage.mkdir(exist_ok=True, mode=0o700)
             if state != "absent":
                 self.run("rm", self.name)
-            self.run(*args, env=dict(os.environ, PASSWORD=self.password), timeout=900)
+            self.run(*args, image, env=dict(os.environ, PASSWORD=self.password), timeout=900)
 
     def stop(self):
         with self.exclusive():
