@@ -33,7 +33,7 @@ LSW checks the local image store first. If the runtime is missing, it tries Dock
 If both registries are unavailable, transfer the trusted x86-64 runtime archive to the CachyOS machine. Check its SHA-256 against the supplied checksum before importing it. Run the following as the same desktop user who runs LSW with Docker, then click **Start**.
 
 ```sh
-docker image load -i lsw-runtime-6.05-amd64.tar
+docker --host=unix:///var/run/docker.sock image load -i ./lsw-runtime-6.05-amd64.tar
 ```
 
 To prepare the archive yourself on another machine with registry access and Docker 28 or newer, run these commands there.
