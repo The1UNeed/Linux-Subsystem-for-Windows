@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Subsystem for Windows
+GenericName=Windows Virtual Machine
+Comment=Open a Windows desktop or run a Windows application
+Exec=lsw --open %f
+Icon=lsw
+Terminal=false
+Categories=System;Emulator;
+Keywords=LSW;EXE;Windows;KVM;
+MimeType=application/x-msdownload;application/vnd.microsoft.portable-executable;

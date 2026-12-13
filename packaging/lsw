@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep the working directory (which may be Downloads) off the import path.
+export PYTHONPATH=/usr/share/lsw
+exec /usr/bin/python -sP -m lsw "$@"
